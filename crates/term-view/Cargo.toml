@@ -1,0 +1,12 @@
+[package]
+name = "term-view"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gpui.workspace = true
+alacritty_terminal.workspace = true
+herdr-client = { path = "../herdr-client" }
+parking_lot.workspace = true
+tokio.workspace = true
+tracing.workspace = true

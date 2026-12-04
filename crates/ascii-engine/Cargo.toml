@@ -1,0 +1,9 @@
+[package]
+name = "ascii-engine"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gpui.workspace = true
+herdr-client = { path = "../herdr-client" }
+parking_lot.workspace = true
