@@ -5,6 +5,7 @@ use gpui::{
 };
 use herdr_client::WorkspaceSnapshot;
 use std::sync::Arc;
+use voice::VoicePersona;
 
 #[derive(Debug, Clone)]
 pub enum PaletteAction {
@@ -12,8 +13,19 @@ pub enum PaletteAction {
     JumpNextNeedsYou,
     JumpNextReady,
     ToggleSidebar,
-    ToggleColorTheme,
+    CycleWaterTheme,
+    CycleWeather,
     ToggleSceneStyle,
+    CycleCastPreset,
+    CycleVoicePersona,
+    SelectVoicePersona(String),
+    ToggleVoiceCastMode,
+    ReloadVoices,
+    ToggleVoiceListen,
+    ToggleAutoSpeak,
+    ReadSelectedSummary,
+    CyclePortraitInspector,
+    CyclePortraitNav,
     TogglePondScope,
     SpawnAgent { command: String },
     Close,
@@ -33,6 +45,9 @@ pub struct PaletteView {
     query: String,
     selected_idx: usize,
     snapshot: Arc<WorkspaceSnapshot>,
+    personas: Vec<VoicePersona>,
+    cast_mode: bool,
+    tts_label: &'static str,
 }
 
 impl EventEmitter<PaletteAction> for PaletteView {}
@@ -79,11 +94,25 @@ impl PaletteView {
             query: String::new(),
             selected_idx: 0,
             snapshot,
+            personas: Vec::new(),
+            cast_mode: false,
+            tts_label: "auto",
         }
     }
 
-    pub fn open_with(&mut self, snapshot: Arc<WorkspaceSnapshot>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_with(
+        &mut self,
+        snapshot: Arc<WorkspaceSnapshot>,
+        personas: Vec<VoicePersona>,
+        cast_mode: bool,
+        tts_label: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.snapshot = snapshot;
+        self.personas = personas;
+        self.cast_mode = cast_mode;
+        self.tts_label = tts_label;
         self.query.clear();
         self.selected_idx = 0;
         self.input.update(cx, |inp, cx| inp.clear(cx));
@@ -93,20 +122,98 @@ impl PaletteView {
     }
 
     fn filtered_items(&self) -> Vec<PaletteItem> {
+        let kb = Theme::shortcut_label("B");
+        let cur_theme = Theme::water_theme();
         let mut all = vec![
             PaletteItem {
-                title: "Switch Theme (Soft Dark ↔ Soft Light)".into(),
-                subtitle: "Toggle between Gruvbox Soft Dark Inkstone and Soft Light Paper".into(),
-                badge: "Theme".into(),
+                title: format!("Switch Water Theme (current: {})", cur_theme.label()),
+                subtitle: "Cycle Moonlit Jade → Midnight Indigo → Bamboo Lagoon → Inkstone".into(),
+                badge: cur_theme.seal().into(),
                 badge_fg: Theme::accent(),
-                action: PaletteAction::ToggleColorTheme,
+                action: PaletteAction::CycleWaterTheme,
             },
             PaletteItem {
-                title: "Toggle Sidebar (Ctrl+B)".into(),
-                subtitle: "Show or hide the collapsible project & agent sidebar".into(),
+                title: "Cycle Rain & Weather (Gentle Rain → Courtyard Rain → Clear Night)".into(),
+                subtitle: "Toggle slanted raindrop streaks and reactive ASCII water ripples".into(),
+                badge: "雨".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::CycleWeather,
+            },
+            PaletteItem {
+                title: "Cycle Xiyouji Cast (All 5 → Wukong + Bajie → Pads Only)".into(),
+                subtitle: "Choose which Journey to the West pixel characters appear in the pond".into(),
+                badge: "Pond".into(),
+                badge_fg: Theme::ready(),
+                action: PaletteAction::CycleCastPreset,
+            },
+            PaletteItem {
+                title: format!(
+                    "Toggle Xiyouji Voice Cast Mode ({})",
+                    if self.cast_mode { "ON" } else { "OFF" }
+                ),
+                subtitle: "Wukong speaks blockers · Bajie speaks ready turns · Sanzang speaks briefings"
+                    .into(),
+                badge: "西".into(),
+                badge_fg: Theme::ready(),
+                action: PaletteAction::ToggleVoiceCastMode,
+            },
+            PaletteItem {
+                title: format!("Cycle Voice Persona & Preview (engine: {})", self.tts_label),
+                subtitle: "Switch Sanctuary / Sun Wukong / Tang Sanzang / Zhu Bajie / custom voices"
+                    .into(),
+                badge: "音".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::CycleVoicePersona,
+            },
+            PaletteItem {
+                title: "Reload Custom Voices (~/.config/shoal/voices.json)".into(),
+                subtitle: "Pick up new custom personas, OpenAI/Gemini/ElevenLabs voices, or cloned .wav clips"
+                    .into(),
+                badge: "Voice".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::ReloadVoices,
+            },
+            PaletteItem {
+                title: "Toggle Voice Input (Microphone)".into(),
+                subtitle: "Start or stop push-to-talk voice commands and prompts".into(),
+                badge: "Voice".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::ToggleVoiceListen,
+            },
+            PaletteItem {
+                title: "Toggle Calm Spoken Summaries (Auto-Speak)".into(),
+                subtitle: "Automatically speak short briefings when an agent blocks or finishes".into(),
+                badge: "Voice".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::ToggleAutoSpeak,
+            },
+            PaletteItem {
+                title: "Speak Selected Agent Summary Now".into(),
+                subtitle: "Read the selected koi's rolling summary aloud".into(),
+                badge: "Voice".into(),
+                badge_fg: Theme::working(),
+                action: PaletteAction::ReadSelectedSummary,
+            },
+            PaletteItem {
+                title: format!("Toggle Navigation ({kb})"),
+                subtitle: "Show or hide sidebar (landscape) or slim ribbon/tray (portrait)".into(),
                 badge: "View".into(),
                 badge_fg: Theme::muted(),
                 action: PaletteAction::ToggleSidebar,
+            },
+            PaletteItem {
+                title: "Cycle Portrait Inspector Style (Peek 30% → Float Card → Top 30%)".into(),
+                subtitle: "Choose where the compact inspector appears on portrait displays".into(),
+                badge: "Portrait".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::CyclePortraitInspector,
+            },
+            PaletteItem {
+                title: "Cycle Portrait Nav Style (Slim Ribbon ↔ Top Tray)".into(),
+                subtitle: "Switch between the 34px horizontal agent ribbon and compact top tray".into(),
+                badge: "Portrait".into(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::CyclePortraitNav,
             },
             PaletteItem {
                 title: "Jump to Next Needs-You Agent".into(),
@@ -173,6 +280,21 @@ impl PaletteView {
                 },
             },
         ];
+
+        for p in &self.personas {
+            let clone_hint = if p.resolved_ref_audio().is_some() {
+                " · cloned .wav active"
+            } else {
+                ""
+            };
+            all.push(PaletteItem {
+                title: format!("Voice: {}", p.name),
+                subtitle: format!("{}{clone_hint}", p.tagline),
+                badge: p.seal.clone(),
+                badge_fg: Theme::accent(),
+                action: PaletteAction::SelectVoicePersona(p.id.clone()),
+            });
+        }
 
         let mut live_terms: Vec<_> = self
             .snapshot
@@ -288,11 +410,12 @@ impl Render for PaletteView {
                 r: 0.05,
                 g: 0.04,
                 b: 0.04,
-                a: if Theme::is_light() { 0.35 } else { 0.62 },
+                a: 0.62,
             })
             .flex()
             .justify_center()
-            .pt(px(84.0))
+            .px(px(16.0))
+            .pt(px(72.0))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(PaletteAction::Close)),
@@ -300,7 +423,8 @@ impl Render for PaletteView {
             .child(
                 div()
                     .id("palette-dialog")
-                    .w(px(580.0))
+                    .w_full()
+                    .max_w(px(580.0))
                     .max_h(px(460.0))
                     .flex()
                     .flex_col()
@@ -341,7 +465,7 @@ impl Render for PaletteView {
                             .text_size(px(11.0))
                             .text_color(Theme::dim())
                             .child("↑↓ navigate · Enter run · Esc close")
-                            .child("Ctrl+K"),
+                            .child(Theme::shortcut_label("K")),
                     ),
             )
     }

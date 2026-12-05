@@ -61,11 +61,16 @@ pub enum ActionEmphasis {
 pub struct AgentContext {
     pub kind: Option<ContextKind>,
     pub headline: String,
+    /// Multi-sentence rolling digest ("what has been done so far + what it needs right now"),
+    /// populated instantaneously by Tier-0 heuristics and optionally upgraded by Tier-1 micro-LLM.
+    pub summary: String,
+    pub summary_provider: Option<String>,
     pub snippet_lines: Vec<String>,
     pub raw_tail: Vec<String>,
     pub quick_actions: Vec<QuickAction>,
     pub updated_ms: u64,
     pub turn_captured: u64,
+    pub content_hash: u64,
 }
 
 fn ansi_regex() -> &'static Regex {
@@ -253,16 +258,115 @@ pub fn extract_context(terminal: &Terminal, screen_text: &str, now_ms: u64) -> A
         pick_headline(kind, &tail_window, terminal)
     };
 
+    let summary = build_tier0_summary(terminal, kind, &headline, &tail_window, osc_msg);
+    let content_hash = hash_lines(&snippet_lines, &headline, terminal.turn);
+
     let quick_actions = build_quick_actions(state, kind, &tail_joined);
 
     AgentContext {
         kind,
         headline,
+        summary,
+        summary_provider: None,
         snippet_lines,
         raw_tail,
         quick_actions,
         updated_ms: now_ms,
         turn_captured: terminal.turn,
+        content_hash,
+    }
+}
+
+fn hash_lines(lines: &[String], headline: &str, turn: u64) -> u64 {
+    let mut h: u64 = 14695981039346656037u64 ^ turn;
+    for b in headline.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(1099511628211);
+    }
+    for line in lines {
+        for b in line.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(1099511628211);
+        }
+    }
+    h
+}
+
+/// Instant (<1ms) deterministic multi-sentence briefing so the Colophon Dock and TTS
+/// have crisp, natural summaries even without any external API key.
+fn build_tier0_summary(
+    terminal: &Terminal,
+    kind: Option<ContextKind>,
+    headline: &str,
+    tail_window: &[String],
+    osc_msg: &str,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let is_choice = |l: &str| {
+        let t = l.trim_start_matches(['❯', '>', '•', '-', ' ']);
+        t.starts_with("1.") || t.starts_with("2.") || t.starts_with("3.") || t.eq_ignore_ascii_case("yes") || t.eq_ignore_ascii_case("no")
+    };
+
+    if matches!(kind, Some(ContextKind::Permission)) {
+        // Look for the actual command or tool being requested above the "Do you want to proceed?" line
+        let cmd_line = tail_window
+            .iter()
+            .rev()
+            .find(|l| {
+                let lo = l.to_ascii_lowercase();
+                !is_choice(l)
+                    && !lo.contains("do you want to proceed")
+                    && !lo.contains("allow once")
+                    && !lo.contains("bash command")
+                    && l.len() > 5
+            })
+            .cloned();
+        if let Some(cmd) = cmd_line {
+            parts.push(format!(
+                "Waiting for approval to run `{}`.",
+                truncate_chars(cmd.trim(), 90)
+            ));
+        } else {
+            parts.push(format!("Waiting for approval: {}.", truncate_chars(headline, 110)));
+        }
+        return parts.join(" ");
+    }
+
+    if !osc_msg.is_empty() && osc_msg != headline {
+        parts.push(truncate_chars(osc_msg, 140));
+    }
+
+    // Collect up to 2 substantive prose/result lines from the tail
+    let prose: Vec<String> = tail_window
+        .iter()
+        .rev()
+        .filter(|l| !is_choice(l) && l.len() > 10)
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+
+    for line in prose {
+        let clean = line.trim().trim_end_matches('.');
+        if !clean.is_empty() && !parts.iter().any(|p| p.contains(clean)) {
+            parts.push(format!("{clean}."));
+        }
+        if parts.len() >= 2 {
+            break;
+        }
+    }
+
+    if parts.is_empty() {
+        let fallback = if !headline.is_empty() {
+            headline.to_string()
+        } else {
+            format!("{} in {}", terminal.app_name(), terminal.project_name())
+        };
+        truncate_chars(&fallback, 200)
+    } else {
+        truncate_chars(&parts.join(" "), 220)
     }
 }
 

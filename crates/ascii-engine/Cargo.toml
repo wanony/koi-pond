@@ -6,4 +6,5 @@ edition.workspace = true
 [dependencies]
 gpui.workspace = true
 herdr-client = { path = "../herdr-client" }
+image.workspace = true
 parking_lot.workspace = true

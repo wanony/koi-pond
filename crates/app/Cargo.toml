@@ -6,8 +6,10 @@ edition.workspace = true
 [dependencies]
 gpui.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 tracing-subscriber.workspace = true
 parking_lot.workspace = true
 herdr-client = { path = "../herdr-client" }
 ascii-engine = { path = "../ascii-engine" }
 term-view = { path = "../term-view" }
+voice = { path = "../voice" }

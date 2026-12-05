@@ -17,6 +17,21 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
+fn platform_mono_font() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "Menlo"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "Consolas"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        "DejaVu Sans Mono"
+    }
+}
+
 struct TermSize {
     cols: usize,
     rows: usize,
@@ -132,6 +147,12 @@ impl TerminalView {
         self.focus_handle.clone()
     }
 
+    pub fn notify_focused(&self, focused: bool) {
+        if let Some(s) = self.session.lock().as_ref() {
+            let _ = s.tx_cmd.send(AttachCmd::Focus(focused));
+        }
+    }
+
     pub fn attached_address(&self) -> Option<String> {
         self.session.lock().as_ref().map(|s| s.address.clone())
     }
@@ -229,6 +250,7 @@ impl TerminalView {
             };
 
             debug!(terminal = %address, channel = handle.channel, "terminal attached");
+            let _ = handle.set_focus(true);
             if let Some(s) = session_arc.lock().as_mut()
                 && s.generation == gen_id
             {
@@ -313,13 +335,18 @@ impl TerminalView {
     ) {
         let ks = &event.keystroke;
 
-        // Let global Ctrl+K palette bubble up!
-        if ks.modifiers.control && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("k") {
+        // Let global Cmd/Ctrl+K palette bubble up!
+        if (ks.modifiers.control || ks.modifiers.platform)
+            && !ks.modifiers.shift
+            && ks.key.eq_ignore_ascii_case("k")
+        {
             return;
         }
 
-        // Ctrl+Shift+V -> bracketed paste from clipboard
-        if ks.modifiers.control && ks.modifiers.shift && ks.key.eq_ignore_ascii_case("v") {
+        // Cmd+V (macOS) or Ctrl+Shift+V (cross-platform) -> bracketed paste from clipboard
+        let is_paste = (ks.modifiers.platform && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("v"))
+            || (ks.modifiers.control && ks.modifiers.shift && ks.key.eq_ignore_ascii_case("v"));
+        if is_paste {
             if let Some(item) = cx.read_from_clipboard()
                 && let Some(text) = item.text()
             {
@@ -391,7 +418,7 @@ impl Render for TerminalView {
         let cell_w = self.cell_w;
         let cell_h = self.cell_h;
         let focused = self.focus_handle.is_focused(window);
-        let font_family: SharedString = "Consolas".into();
+        let font_family: SharedString = platform_mono_font().into();
         let font_size = px(13.0);
 
         let note = self

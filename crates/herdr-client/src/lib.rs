@@ -5,6 +5,7 @@ pub mod enricher;
 pub mod git;
 pub mod protocol;
 pub mod store;
+pub mod summarizer;
 pub mod types;
 
 pub use client::{AttachHandle, ChannelPacket, CoreEvent, EventStream, HerdrClient};
@@ -17,4 +18,5 @@ pub use store::{
     ConnectionState, ProjectGroup, StoreCommand, WorkspaceHandle, WorkspaceSnapshot,
     spawn_workspace_store,
 };
+pub use summarizer::{RollingSummarizer, SummaryUpdate};
 pub use types::{AgentState, CoreInfo, DisplaySpec, MachineView, Status, Terminal};

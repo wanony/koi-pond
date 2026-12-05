@@ -1,6 +1,7 @@
 use crate::client::{CoreEvent, HerdrClient};
 use crate::enricher::{AgentContext, extract_context};
 use crate::git::{RepoSummary, inspect_repo};
+use crate::summarizer::RollingSummarizer;
 use crate::types::{AgentState, CoreInfo, MachineView, Status, Terminal};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -149,6 +150,7 @@ pub fn spawn_workspace_store(rt: &tokio::runtime::Handle) -> WorkspaceHandle {
 
     rt.spawn(async move {
         let mut state = StoreState::default();
+        let summarizer = RollingSummarizer::from_env();
         let (enrich_tx, mut enrich_rx) = mpsc::unbounded_channel::<(String, AgentContext)>();
         let (repo_tx, mut repo_rx) = mpsc::unbounded_channel::<(String, RepoSummary)>();
         let mut backoff = Duration::from_millis(500);
@@ -215,7 +217,7 @@ pub fn spawn_workspace_store(rt: &tokio::runtime::Handle) -> WorkspaceHandle {
 
             // Seed context snippets for live agents (prioritizing blocked/error/done)
             // and git summaries for unique live directories.
-            seed_enrichment(&client, &state.terminals, &enrich_tx, &repo_tx);
+            seed_enrichment(&client, &state.terminals, &state.repos, &summarizer, &enrich_tx, &repo_tx);
 
             let mut git_tick = tokio::time::interval(Duration::from_secs(25));
             git_tick.tick().await; // consume immediate first tick
@@ -237,7 +239,8 @@ pub fn spawn_workspace_store(rt: &tokio::runtime::Handle) -> WorkspaceHandle {
                                     if let Some(term) = term_clone {
                                         let st = term.effective_state();
                                         if st.needs_attention() || st.is_ready_for_review() || st == AgentState::DoneRead {
-                                            spawn_context_read(c, term, etx);
+                                            let repo_hint = repo_hint_for(&state.repos, &term);
+                                            spawn_context_read(c, term, summarizer.clone(), repo_hint, etx);
                                         }
                                     }
                                     publish(&mut state, &snap_tx);
@@ -249,7 +252,7 @@ pub fn spawn_workspace_store(rt: &tokio::runtime::Handle) -> WorkspaceHandle {
                                     state.terminals.insert(t.address.clone(), t);
                                 }
                                 publish(&mut state, &snap_tx);
-                                seed_enrichment(&client, &state.terminals, &enrich_tx, &repo_tx);
+                                seed_enrichment(&client, &state.terminals, &state.repos, &summarizer, &enrich_tx, &repo_tx);
                             }
                             Some(CoreEvent::Heartbeat { .. }) => {}
                             Some(CoreEvent::Closed { reason }) => {
@@ -271,7 +274,7 @@ pub fn spawn_workspace_store(rt: &tokio::runtime::Handle) -> WorkspaceHandle {
                         publish(&mut state, &snap_tx);
                     }
                     Some(cmd) = cmd_rx.recv() => {
-                        handle_command(&client, &mut state, cmd, &enrich_tx, &repo_tx, &snap_tx);
+                        handle_command(&client, &mut state, cmd, &summarizer, &enrich_tx, &repo_tx, &snap_tx);
                     }
                     _ = resync_tick.tick() => {
                         if let Ok(list) = client.terminal_list(true).await {
@@ -294,7 +297,8 @@ pub fn spawn_workspace_store(rt: &tokio::runtime::Handle) -> WorkspaceHandle {
                                 publish(&mut state, &snap_tx);
                             }
                             for t in newly_interesting {
-                                spawn_context_read(client.clone(), t, enrich_tx.clone());
+                                let repo_hint = repo_hint_for(&state.repos, &t);
+                                spawn_context_read(client.clone(), t, summarizer.clone(), repo_hint, enrich_tx.clone());
                             }
                         }
                     }
@@ -335,15 +339,43 @@ impl Default for ConnectionState {
     }
 }
 
+fn repo_hint_for(repos: &HashMap<String, RepoSummary>, term: &Terminal) -> Option<String> {
+    let cwd = norm_cwd(term.live_cwd());
+    repos.get(&cwd).map(|r| {
+        format!(
+            "{} on {} (+{} -{}, {} files)",
+            r.repo_name,
+            r.branch,
+            r.total_add,
+            r.total_del,
+            r.changed_files.len()
+        )
+    })
+}
+
 fn spawn_context_read(
     client: HerdrClient,
     term: Terminal,
+    summarizer: RollingSummarizer,
+    repo_hint: Option<String>,
     tx: mpsc::UnboundedSender<(String, AgentContext)>,
 ) {
     tokio::spawn(async move {
-        if let Ok(res) = client.terminal_read(&term.address, 48).await {
-            let ctx = extract_context(&term, &res.text, now_ms());
-            let _ = tx.send((term.address.clone(), ctx));
+        if let Ok(res) = client.terminal_read(&term.address, 60).await {
+            let mut ctx = extract_context(&term, &res.text, now_ms());
+            let _ = tx.send((term.address.clone(), ctx.clone()));
+
+            // Asynchronous Tier-1 micro-API upgrade (only when configured & agent is interesting)
+            let st = term.effective_state();
+            if summarizer.is_enabled()
+                && (st.needs_attention() || st.is_ready_for_review() || st == AgentState::Working)
+                && let Some(upd) = summarizer.summarize(&term, &ctx, repo_hint.as_deref()).await
+            {
+                ctx.headline = upd.headline;
+                ctx.summary = upd.summary;
+                ctx.summary_provider = Some(upd.provider.to_string());
+                let _ = tx.send((term.address.clone(), ctx));
+            }
         }
     });
 }
@@ -351,24 +383,38 @@ fn spawn_context_read(
 fn seed_enrichment(
     client: &HerdrClient,
     terminals: &HashMap<String, Terminal>,
+    repos: &HashMap<String, RepoSummary>,
+    summarizer: &RollingSummarizer,
     enrich_tx: &mpsc::UnboundedSender<(String, AgentContext)>,
     repo_tx: &mpsc::UnboundedSender<(String, RepoSummary)>,
 ) {
-    let mut targets: Vec<Terminal> = terminals
+    let mut targets: Vec<(Terminal, Option<String>)> = terminals
         .values()
         .filter(|t| t.is_live() && t.is_agent())
-        .cloned()
+        .map(|t| (t.clone(), repo_hint_for(repos, t)))
         .collect();
-    targets.sort_by_key(|t| t.effective_state().priority_rank());
+    targets.sort_by_key(|(t, _)| t.effective_state().priority_rank());
 
     // Bounded concurrency so 35 terminals don't spike the daemon on launch
     let client_c = client.clone();
     let etx = enrich_tx.clone();
+    let summ = summarizer.clone();
     tokio::spawn(async move {
-        for term in targets.into_iter().take(24) {
-            if let Ok(res) = client_c.terminal_read(&term.address, 48).await {
-                let ctx = extract_context(&term, &res.text, now_ms());
-                let _ = etx.send((term.address.clone(), ctx));
+        for (term, repo_hint) in targets.into_iter().take(24) {
+            if let Ok(res) = client_c.terminal_read(&term.address, 60).await {
+                let mut ctx = extract_context(&term, &res.text, now_ms());
+                let _ = etx.send((term.address.clone(), ctx.clone()));
+
+                let st = term.effective_state();
+                if summ.is_enabled()
+                    && (st.needs_attention() || st.is_ready_for_review())
+                    && let Some(upd) = summ.summarize(&term, &ctx, repo_hint.as_deref()).await
+                {
+                    ctx.headline = upd.headline;
+                    ctx.summary = upd.summary;
+                    ctx.summary_provider = Some(upd.provider.to_string());
+                    let _ = etx.send((term.address.clone(), ctx));
+                }
             }
         }
     });
@@ -405,6 +451,7 @@ fn handle_command(
     client: &HerdrClient,
     state: &mut StoreState,
     cmd: StoreCommand,
+    summarizer: &RollingSummarizer,
     enrich_tx: &mpsc::UnboundedSender<(String, AgentContext)>,
     repo_tx: &mpsc::UnboundedSender<(String, RepoSummary)>,
     snap_tx: &watch::Sender<Arc<WorkspaceSnapshot>>,
@@ -424,16 +471,18 @@ fn handle_command(
         }
         StoreCommand::SendKeys { terminal, keys } => {
             let term_snap = state.terminals.get(&terminal).cloned();
+            let repo_hint = term_snap.as_ref().and_then(|t| repo_hint_for(&state.repos, t));
             let etx = enrich_tx.clone();
+            let summ = summarizer.clone();
             tokio::spawn(async move {
                 if let Err(e) = c.terminal_keys(&terminal, keys).await {
                     warn!("terminal.keys failed for {terminal}: {e}");
                 } else if let Some(t) = term_snap {
                     tokio::time::sleep(Duration::from_millis(350)).await;
                     if let Ok(fresh) = c.terminal_get(&terminal).await {
-                        spawn_context_read(c, fresh, etx);
+                        spawn_context_read(c, fresh, summ, repo_hint, etx);
                     } else {
-                        spawn_context_read(c, t, etx);
+                        spawn_context_read(c, t, summ, repo_hint, etx);
                     }
                 }
             });
@@ -481,7 +530,8 @@ fn handle_command(
         }
         StoreCommand::RefreshContext { terminal } => {
             if let Some(term) = state.terminals.get(&terminal).cloned() {
-                spawn_context_read(c, term, enrich_tx.clone());
+                let repo_hint = repo_hint_for(&state.repos, &term);
+                spawn_context_read(c, term, summarizer.clone(), repo_hint, enrich_tx.clone());
             }
         }
         StoreCommand::RefreshRepo { cwd, machine } => {

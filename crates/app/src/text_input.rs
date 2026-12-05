@@ -112,17 +112,17 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         let ks = &event.keystroke;
-        let ctrl = ks.modifiers.control;
+        let cmd = Theme::is_cmd_modifier(&ks.modifiers);
 
-        // Let global Ctrl+K and Ctrl+B bubble up
-        if ctrl
+        // Let global Cmd/Ctrl+K and Cmd/Ctrl+B bubble up
+        if cmd
             && !ks.modifiers.shift
             && (ks.key.eq_ignore_ascii_case("k") || ks.key.eq_ignore_ascii_case("b"))
         {
             return;
         }
 
-        if ctrl {
+        if cmd {
             match ks.key.to_ascii_lowercase().as_str() {
                 "v" => {
                     if let Some(item) = cx.read_from_clipboard()
@@ -206,7 +206,9 @@ impl TextInput {
                 cx.notify();
             }
             _ => {
-                if !ctrl
+                if !cmd
+                    && !ks.modifiers.control
+                    && !ks.modifiers.platform
                     && !ks.modifiers.alt
                     && let Some(kc) = &ks.key_char
                     && !kc.is_empty()

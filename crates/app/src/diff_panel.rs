@@ -387,7 +387,7 @@ impl Render for DiffPanelView {
                                 )
                                 .child(
                                     div()
-                                        .font_family("Consolas")
+                                        .font_family(Theme::mono_font())
                                         .text_color(Theme::accent())
                                         .child(r.branch.clone()),
                                 ),
@@ -402,7 +402,7 @@ impl Render for DiffPanelView {
                                         .flex()
                                         .items_center()
                                         .gap(px(6.0))
-                                        .font_family("Consolas")
+                                        .font_family(Theme::mono_font())
                                         .child(div().text_color(Theme::add_fg()).child(format!("+{}", r.total_add)))
                                         .child(div().text_color(Theme::del_fg()).child(format!("-{}", r.total_del))),
                                 )
@@ -461,7 +461,7 @@ impl Render for DiffPanelView {
                                     .child(
                                         div()
                                             .w(px(14.0))
-                                            .font_family("Consolas")
+                                            .font_family(Theme::mono_font())
                                             .text_xs()
                                             .font_weight(gpui::FontWeight::BOLD)
                                             .text_color(st_color)
@@ -480,7 +480,7 @@ impl Render for DiffPanelView {
                                     .when(f.add > 0, |el| {
                                         el.child(
                                             div()
-                                                .font_family("Consolas")
+                                                .font_family(Theme::mono_font())
                                                 .text_xs()
                                                 .text_color(Theme::add_fg())
                                                 .child(format!("+{}", f.add)),
@@ -489,7 +489,7 @@ impl Render for DiffPanelView {
                                     .when(f.del > 0, |el| {
                                         el.child(
                                             div()
-                                                .font_family("Consolas")
+                                                .font_family(Theme::mono_font())
                                                 .text_xs()
                                                 .text_color(Theme::del_fg())
                                                 .child(format!("-{}", f.del)),
@@ -519,7 +519,7 @@ impl Render for DiffPanelView {
                             .py(px(1.5))
                             .bg(bg_c)
                             .text_color(fg_c)
-                            .font_family("Consolas")
+                            .font_family(Theme::mono_font())
                             .text_size(px(11.5))
                             .whitespace_nowrap()
                             .child(if line.is_empty() {
@@ -657,7 +657,7 @@ impl Render for DiffPanelView {
                                     .justify_between()
                                     .child(
                                         div()
-                                            .font_family("Consolas")
+                                            .font_family(Theme::mono_font())
                                             .text_xs()
                                             .text_color(Theme::dim())
                                             .child(format!("#{}", pr.number)),
@@ -724,7 +724,7 @@ impl Render for DiffPanelView {
                                     .justify_between()
                                     .child(
                                         div()
-                                            .font_family("Consolas")
+                                            .font_family(Theme::mono_font())
                                             .text_xs()
                                             .font_weight(gpui::FontWeight::SEMIBOLD)
                                             .text_color(Theme::accent())

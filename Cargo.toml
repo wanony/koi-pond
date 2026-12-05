@@ -4,6 +4,7 @@ members = [
     "crates/herdr-client",
     "crates/ascii-engine",
     "crates/term-view",
+    "crates/voice",
     "crates/app",
 ]
 
@@ -12,7 +13,7 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
-gpui = "0.2.2"
+gpui = { version = "0.2.2", features = ["runtime_shaders"] }
 alacritty_terminal = "0.26.0"
 tokio = { version = "1.44", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
@@ -23,3 +24,6 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 parking_lot = "0.12"
 regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+cpal = "0.15"
+image = { version = "0.25", default-features = false, features = ["png"] }

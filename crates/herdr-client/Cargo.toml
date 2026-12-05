@@ -12,3 +12,4 @@ anyhow.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 regex.workspace = true
+reqwest.workspace = true

@@ -221,13 +221,34 @@ pub struct HerdrClient {
     inner: Arc<ClientInner>,
 }
 
-/// Locate the `hc` binary on PATH or in the standard Windows local install folder.
+/// Locate the `hc` binary across macOS, Windows, and Linux (honoring `SHOAL_HC_BIN` override).
 pub fn resolve_hc_binary() -> PathBuf {
+    if let Some(explicit) = std::env::var_os("SHOAL_HC_BIN") {
+        let p = PathBuf::from(explicit);
+        if p.is_file() {
+            return p;
+        }
+    }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let candidate = PathBuf::from(local)
             .join("Programs")
             .join("herdr-core")
             .join("hc.exe");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home_dir = PathBuf::from(home);
+        for rel in [".local/bin/hc", ".cargo/bin/hc", "bin/hc"] {
+            let candidate = home_dir.join(rel);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    for sys in ["/opt/homebrew/bin/hc", "/usr/local/bin/hc"] {
+        let candidate = PathBuf::from(sys);
         if candidate.is_file() {
             return candidate;
         }

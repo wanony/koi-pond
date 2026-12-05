@@ -1,156 +1,200 @@
-use ascii_engine::ScenePalette;
-use gpui::{Rgba, rgb};
+use ascii_engine::{ScenePalette, WaterTheme};
+use gpui::{Modifiers, Rgba, rgb};
 use herdr_client::{AgentState, ContextKind, PrReviewState};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use term_view::TermTheme;
 
-static IS_LIGHT: AtomicBool = AtomicBool::new(false);
+static ACTIVE_WATER_THEME: AtomicU8 = AtomicU8::new(WaterTheme::MoonlitJade as u8);
 
-/// Live Gruvbox-Soft × Chinese Wu Xing pigment palette for both Soft Dark and Soft Light modes.
+/// Tranquil Dark Water Sanctuary themes (all dark-only so koi and pixel sprites glow cleanly).
 #[allow(dead_code)]
 #[derive(Clone, Copy)]
 pub struct Theme;
 
 #[allow(dead_code)]
 impl Theme {
-    pub fn is_light() -> bool {
-        IS_LIGHT.load(Ordering::Relaxed)
+    pub fn water_theme() -> WaterTheme {
+        WaterTheme::from_u8(ACTIVE_WATER_THEME.load(Ordering::Relaxed))
     }
 
-    pub fn toggle_mode() -> bool {
-        let next = !Self::is_light();
-        IS_LIGHT.store(next, Ordering::Relaxed);
+    pub fn cycle_water_theme() -> WaterTheme {
+        let next = Self::water_theme().next();
+        ACTIVE_WATER_THEME.store(next as u8, Ordering::Relaxed);
         next
     }
 
     pub fn scene_palette() -> ScenePalette {
-        if Self::is_light() {
-            ScenePalette::gruvbox_light()
-        } else {
-            ScenePalette::gruvbox_dark()
-        }
+        Self::water_theme().scene_palette()
     }
 
     pub fn term_theme() -> TermTheme {
-        if Self::is_light() {
-            TermTheme::gruvbox_light()
-        } else {
-            TermTheme::gruvbox_dark()
+        match Self::water_theme() {
+            WaterTheme::MoonlitJade => TermTheme::moonlit_jade(),
+            WaterTheme::MidnightIndigo => TermTheme::midnight_indigo(),
+            WaterTheme::BambooLagoon => TermTheme::bamboo_lagoon(),
+            WaterTheme::Inkstone => TermTheme::gruvbox_dark(),
+        }
+    }
+
+    /// Crisp cross-platform monospace font family.
+    pub fn mono_font() -> &'static str {
+        #[cfg(target_os = "macos")]
+        {
+            "Menlo"
+        }
+        #[cfg(target_os = "windows")]
+        {
+            "Consolas"
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            "DejaVu Sans Mono"
+        }
+    }
+
+    /// True if the primary platform command modifier is pressed (`Cmd` or `Ctrl` on macOS, `Ctrl` elsewhere).
+    #[inline]
+    pub fn is_cmd_modifier(mods: &Modifiers) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            mods.platform || mods.control
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            mods.control
+        }
+    }
+
+    pub fn shortcut_label(key: &str) -> String {
+        #[cfg(target_os = "macos")]
+        {
+            format!("⌘{key}")
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            format!("Ctrl {key}")
         }
     }
 
     #[inline]
-    fn pick(dark: u32, light: u32) -> Rgba {
-        rgb(if Self::is_light() { light } else { dark })
+    fn pick(jade: u32, indigo: u32, lagoon: u32, inkstone: u32) -> Rgba {
+        rgb(match Self::water_theme() {
+            WaterTheme::MoonlitJade => jade,
+            WaterTheme::MidnightIndigo => indigo,
+            WaterTheme::BambooLagoon => lagoon,
+            WaterTheme::Inkstone => inkstone,
+        })
     }
 
     pub fn bg() -> Rgba {
-        Self::pick(0x282624, 0xf2e8cf)
+        Self::pick(0x162225, 0x151b27, 0x16211c, 0x262422)
     }
 
     pub fn chrome() -> Rgba {
-        Self::pick(0x2d2a28, 0xebe0c4)
+        Self::pick(0x1a282c, 0x1a2130, 0x1b2822, 0x2d2a28)
     }
 
     pub fn surface() -> Rgba {
-        Self::pick(0x34302d, 0xe6dab8)
+        Self::pick(0x223338, 0x222b3d, 0x22322b, 0x34302d)
     }
 
     pub fn surface_alt() -> Rgba {
-        Self::pick(0x302d2a, 0xede3c9)
+        Self::pick(0x1e2e32, 0x1e2636, 0x1e2d26, 0x302d2a)
+    }
+
+    pub fn seal_bg() -> Rgba {
+        Self::pick(0x362224, 0x362028, 0x362322, 0x3a2321)
     }
 
     pub fn glass() -> Rgba {
-        if Self::is_light() {
-            Rgba {
-                r: 245.0 / 255.0,
-                g: 237.0 / 255.0,
-                b: 217.0 / 255.0,
-                a: 0.94,
-            }
-        } else {
-            Rgba {
-                r: 45.0 / 255.0,
-                g: 42.0 / 255.0,
-                b: 40.0 / 255.0,
-                a: 0.94,
-            }
+        let (r, g, b) = match Self::water_theme() {
+            WaterTheme::MoonlitJade => (24.0, 38.0, 42.0),
+            WaterTheme::MidnightIndigo => (24.0, 31.0, 45.0),
+            WaterTheme::BambooLagoon => (24.0, 38.0, 32.0),
+            WaterTheme::Inkstone => (38.0, 35.0, 33.0),
+        };
+        Rgba {
+            r: r / 255.0,
+            g: g / 255.0,
+            b: b / 255.0,
+            a: 0.91,
         }
     }
 
     pub fn hover() -> Rgba {
-        Self::pick(0x3e3935, 0xdfd1ac)
+        Self::pick(0x2a3f45, 0x2a354a, 0x2a3d35, 0x3e3935)
     }
 
     pub fn selected() -> Rgba {
-        Self::pick(0x3b3632, 0xe0d3b0)
+        Self::pick(0x273b40, 0x273247, 0x273931, 0x3b3632)
     }
 
     pub fn border() -> Rgba {
-        Self::pick(0x46403a, 0xd3c49f)
+        Self::pick(0x31494f, 0x313e56, 0x31473c, 0x46403a)
     }
 
     pub fn border_soft() -> Rgba {
-        Self::pick(0x3a3531, 0xdfd2b1)
+        Self::pick(0x26393e, 0x263144, 0x26382f, 0x3a3531)
     }
 
     pub fn border_strong() -> Rgba {
-        Self::pick(0x575049, 0xc2b28b)
+        Self::pick(0x416068, 0x415170, 0x415e50, 0x575049)
     }
 
     pub fn text() -> Rgba {
-        Self::pick(0xebdbb2, 0x3c3836)
+        Self::pick(0xeae2cf, 0xe6e1d6, 0xe9e0cb, 0xebdbb2)
     }
 
     pub fn muted() -> Rgba {
-        Self::pick(0xbdae93, 0x665c54)
+        Self::pick(0xb4c2bc, 0xb2bac9, 0xb4c1b3, 0xbdae93)
     }
 
     pub fn dim() -> Rgba {
-        Self::pick(0x84786c, 0x8f8173)
+        Self::pick(0x7c9394, 0x7d8aa4, 0x7e9183, 0x84786c)
     }
 
     pub fn send_bg() -> Rgba {
-        Self::pick(0xebdbb2, 0x3c3836)
+        Self::text()
     }
 
     pub fn send_fg() -> Rgba {
-        Self::pick(0x282624, 0xf2e8cf)
+        Self::bg()
     }
 
+    // Metal · Celadon / Moonlight Accent
     pub fn accent() -> Rgba {
-        Self::pick(0x7daea3, 0x457b7a)
+        Self::pick(0x82c4ba, 0x83b0e0, 0x84bfa8, 0x7daea3)
     }
 
     pub fn accent_bg() -> Rgba {
-        Self::pick(0x2c3634, 0xdce6df)
+        Self::pick(0x1d3538, 0x1e2c42, 0x1e342d, 0x2c3634)
     }
 
     // Fire · Cinnabar Vermilion (Needs You)
     pub fn blocked() -> Rgba {
-        Self::pick(0xea6962, 0xbc3f2f)
+        Self::pick(0xee6e66, 0xf06f68, 0xec6d64, 0xea6962)
     }
 
     pub fn blocked_bg() -> Rgba {
-        Self::pick(0x3a2826, 0xf0d9ca)
+        Self::pick(0x362225, 0x362028, 0x362322, 0x3a2826)
     }
 
     // Earth · Imperial Ochre Gold (Ready)
     pub fn ready() -> Rgba {
-        Self::pick(0xd8a657, 0xb57614)
+        Self::pick(0xe2b25c, 0xe5b562, 0xdfb05b, 0xd8a657)
     }
 
     pub fn ready_bg() -> Rgba {
-        Self::pick(0x373023, 0xefe1be)
+        Self::pick(0x312d22, 0x312b24, 0x312e21, 0x373023)
     }
 
     // Wood · Bamboo Jade (Working / Approve)
     pub fn working() -> Rgba {
-        Self::pick(0x8ec07c, 0x427b58)
+        Self::pick(0x8ec88c, 0x88c498, 0x93cb86, 0x8ec07c)
     }
 
     pub fn working_bg() -> Rgba {
-        Self::pick(0x2a3529, 0xdbe6d5)
+        Self::pick(0x1f352a, 0x1d312d, 0x203527, 0x2a3529)
     }
 
     pub fn add_fg() -> Rgba {
@@ -188,11 +232,23 @@ impl Theme {
         }
     }
 
+    pub fn state_seal(state: AgentState) -> &'static str {
+        match state {
+            AgentState::Blocked | AgentState::Error => "警",
+            AgentState::DoneUnread => "成",
+            AgentState::Working => "行",
+            AgentState::DoneRead | AgentState::Idle | AgentState::Shell | AgentState::Finished => {
+                "静"
+            }
+        }
+    }
+
     pub fn context_fg(kind: ContextKind) -> Rgba {
         match kind {
-            ContextKind::Permission | ContextKind::Question | ContextKind::Auth | ContextKind::Error => {
-                Self::blocked()
-            }
+            ContextKind::Permission
+            | ContextKind::Question
+            | ContextKind::Auth
+            | ContextKind::Error => Self::blocked(),
             ContextKind::ReadySummary => Self::ready(),
             ContextKind::WorkingActivity => Self::working(),
             ContextKind::Idle => Self::muted(),
