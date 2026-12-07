@@ -114,10 +114,26 @@ impl TextInput {
         let ks = &event.keystroke;
         let cmd = Theme::is_cmd_modifier(&ks.modifiers);
 
-        // Let global Cmd/Ctrl+K and Cmd/Ctrl+B bubble up
+        // Let global workspace & Pavilion Queue shortcuts bubble up
+        if ks.key == "tab" {
+            return;
+        }
         if cmd
             && !ks.modifiers.shift
-            && (ks.key.eq_ignore_ascii_case("k") || ks.key.eq_ignore_ascii_case("b"))
+            && !ks.modifiers.alt
+            && (ks.key.eq_ignore_ascii_case("k")
+                || ks.key.eq_ignore_ascii_case("b")
+                || ks.key.eq_ignore_ascii_case("m")
+                || ks.key.eq_ignore_ascii_case("o")
+                || ks.key == "enter")
+        {
+            return;
+        }
+        if ks.modifiers.alt
+            && !cmd
+            && !ks.modifiers.shift
+            && (matches!(ks.key.as_str(), "1" | "2" | "3" | "enter")
+                || ks.key.eq_ignore_ascii_case("s"))
         {
             return;
         }

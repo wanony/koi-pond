@@ -69,9 +69,15 @@ cargo test --workspace
 
 ## Shortcuts
 
+- `Tab` / `Shift+Tab` — Cycle next / previous chat on the Pond view & composer (bare `Tab` / `Shift+Tab` stays reserved for PTY apps when the Terminal Inspector is open)
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` — Swap next / previous chat globally (even inside the open Inspector)
+- `Alt+1` / `Alt+2` / `Alt+3` — Jump directly to visible Pavilion Queue Floor #1, #2, or #3
+- `Ctrl+Enter` / `Alt+Enter` — Run the front floor's primary action (`Approve` / `Mark Seen`) and advance the queue
+- `Alt+S` — Skip / defer the front floor to the back of the queue
+- `Cmd+O` / `Ctrl+O` — Toggle the Agent Inspector Sheet for the active chat
 - `Cmd+K` / `Ctrl+K` — Command Palette (jump to agents, pick/reload voice personas, toggle Xiyouji Cast Mode, cycle water themes/rain/cast, switch Portrait layouts, spawn agents)
 - `Cmd+B` / `Ctrl+B` — Toggle Sidebar (landscape) or Slim Ribbon / Top Tray (portrait)
 - `Cmd+M` / `Ctrl+M` — Toggle Voice Input microphone
-- `Esc` — Close menus or roll up the Agent Inspector Sheet back to the pond
+- `Esc` — Close menus → roll up Inspector Sheet → fold/unfold Pavilion Queue floors
 - `Enter` (in Composer) — Send prompt and toss a Somersault Cloud pellet into the pond
 - `Cmd+V` / `Ctrl+Shift+V` (in Terminal) — Bracketed paste from clipboard

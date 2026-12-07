@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use std::collections::BinaryHeap;
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+#[cfg(target_os = "macos")]
+use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::sync::Notify;
 use tracing::{debug, info, warn};

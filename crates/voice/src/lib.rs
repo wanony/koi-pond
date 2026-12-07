@@ -101,6 +101,10 @@ impl VoiceController {
         self.speaker.config_snapshot().personas
     }
 
+    pub fn active_persona_id(&self) -> String {
+        self.speaker.config_snapshot().active().id
+    }
+
     /// Compact `(seal, short_name)` badge for the dock/header voice pill.
     pub fn active_voice_badge(&self) -> (String, String) {
         let cfg = self.speaker.config_snapshot();

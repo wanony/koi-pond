@@ -117,7 +117,39 @@ impl Theme {
             r: r / 255.0,
             g: g / 255.0,
             b: b / 255.0,
-            a: 0.91,
+            a: 0.92,
+        }
+    }
+
+    /// Receding mid-tier glass for nested Pavilion Queue Floor #2.
+    pub fn glass_tier2() -> Rgba {
+        let (r, g, b) = match Self::water_theme() {
+            WaterTheme::MoonlitJade => (22.0, 35.0, 39.0),
+            WaterTheme::MidnightIndigo => (22.0, 28.0, 41.0),
+            WaterTheme::BambooLagoon => (22.0, 35.0, 29.0),
+            WaterTheme::Inkstone => (35.0, 32.0, 30.0),
+        };
+        Rgba {
+            r: r / 255.0,
+            g: g / 255.0,
+            b: b / 255.0,
+            a: 0.85,
+        }
+    }
+
+    /// Distant mist-attenuated glass for nested Pavilion Queue Floor #3.
+    pub fn glass_tier3() -> Rgba {
+        let (r, g, b) = match Self::water_theme() {
+            WaterTheme::MoonlitJade => (20.0, 31.0, 35.0),
+            WaterTheme::MidnightIndigo => (19.0, 25.0, 37.0),
+            WaterTheme::BambooLagoon => (19.0, 31.0, 26.0),
+            WaterTheme::Inkstone => (31.0, 29.0, 27.0),
+        };
+        Rgba {
+            r: r / 255.0,
+            g: g / 255.0,
+            b: b / 255.0,
+            a: 0.74,
         }
     }
 

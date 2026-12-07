@@ -335,11 +335,21 @@ impl TerminalView {
     ) {
         let ks = &event.keystroke;
 
-        // Let global Cmd/Ctrl+K palette bubble up!
-        if (ks.modifiers.control || ks.modifiers.platform)
+        // Let global workspace navigation shortcuts bubble up (while keeping bare Tab / Shift+Tab inside PTY!)
+        let cmd = ks.modifiers.control || ks.modifiers.platform;
+        let is_global_cmd = cmd
             && !ks.modifiers.shift
-            && ks.key.eq_ignore_ascii_case("k")
-        {
+            && !ks.modifiers.alt
+            && (ks.key.eq_ignore_ascii_case("k")
+                || ks.key.eq_ignore_ascii_case("b")
+                || ks.key.eq_ignore_ascii_case("m")
+                || ks.key.eq_ignore_ascii_case("o"));
+        let is_ctrl_tab = ks.modifiers.control && !ks.modifiers.alt && ks.key == "tab";
+        let is_alt_floor = ks.modifiers.alt
+            && !cmd
+            && !ks.modifiers.shift
+            && matches!(ks.key.as_str(), "1" | "2" | "3");
+        if is_global_cmd || is_ctrl_tab || is_alt_floor {
             return;
         }
 
